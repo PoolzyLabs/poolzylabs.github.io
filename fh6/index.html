@@ -325,6 +325,10 @@ svg text{font-family:var(--mono)}
 .eps{display:flex;flex-direction:column;gap:14px}
 article.ep{background:var(--s1);border:1px solid var(--line);border-radius:14px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);overflow:hidden;scroll-margin-top:72px;transition:border-color .3s}
 article.ep.flash{border-color:var(--acid)}
+article.ep.nocars{grid-template-columns:1fr}
+article.ep.nocars .el{border-right:0;padding:16px 22px}
+article.ep.nocars h3{font-size:26px}
+.ep p.eps-note{font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--ink3)}
 article.ep .el{padding:20px 22px;display:flex;flex-direction:column;gap:10px;border-right:1px solid var(--line)}
 article.ep .ek{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
 article.ep .est{color:var(--p2);border:1px solid var(--p2);border-radius:4px;padding:2px 6px}
@@ -582,7 +586,7 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
 <section id="episodes">
   <div class="sh">
     <div><div class="num">02</div><h2>Episodes</h2></div>
-    <p>Watched a video? Every car from each episode, in one place. Tap a car for its full report.</p>
+    <p>Season 1 is in the works. Here is the lineup. Once an episode's cars are locked, they show up here with their Test Day times. Tap a car for its full report.</p>
   </div>
   <div class="eps" id="eps"></div>
 </section>
@@ -1174,21 +1178,37 @@ renderLB();
 // ===== EPISODES =====
 // Episode tags come from the sheet (Launch Tracker, locked episodes). Copy and video links live here.
 const EPISODE_INFO = {
-  "1997": {blurb:"A hot hatch, a sport sedan and a V12 supercar, all from the same model year. Three very different answers to the same question.", video:""},
-  "The Holy Trinity": {blurb:"The three hybrid hypercars that arrived together and rewrote the rules: McLaren P1, Porsche 918 Spyder and LaFerrari.", video:""}
+  "1997": {blurb:"A hot hatch, a sport sedan and a V12 supercar, all from the same model year. Three very different answers to the same question.", video:""}
 };
+// Season 1 lineup, in no set order yet. "tag" matches the episode name in the sheet once its cars are locked.
+const SEASON1 = [
+  {name:"Paint", blurb:"Why factory paint went from purple, green, and orange to white, silver, and black."},
+  {name:"Grip", blurb:"The difference between mechanical grip and aero grip."},
+  {name:"Road Trips", blurb:"How the road trip built America's roads and its car dependence. Rise, peak, fall, and second life."},
+  {name:"On Screen", blurb:"Famous movie, TV, and game cars, put to the test."},
+  {name:"Less Is More", blurb:"Subtraction is the sell: lightweight trims that cost more for fewer parts, plus the kei truck."},
+  {name:"How It Breathes", blurb:"How the way an engine breathes changes the car, with a close look at the turbo."},
+  {name:"1997", tag:"1997"}
+];
 const epSlug = n => "episode-" + n.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 (function(){
   const order=[]; const groups={};
   CARS.forEach(c=>{ if(!c.ep) return; if(!groups[c.ep]){ groups[c.ep]=[]; order.push(c.ep); } groups[c.ep].push(c); });
   const box=document.getElementById("eps");
-  if(!order.length){ box.innerHTML=`<div class="panel" style="text-align:center;padding:30px">Episodes land here as they're announced.</div>`; return; }
   const tv = v => v!=null ? `<span class="tv">${fmt(v)}</span>` : `<span class="tv na">IN THE LAB</span>`;
-  box.innerHTML = order.map(name=>{ const cars=groups[name].sort((a,b)=>b.sp-a.sp); const info=EPISODE_INFO[name]||{};
+  box.innerHTML = SEASON1.map(e=>{ const name=e.tag||e.name; const cars=(groups[name]||[]).sort((a,b)=>b.sp-a.sp); const info=Object.assign({},e,EPISODE_INFO[name]||{});
+    if(!cars.length) return `<article class="ep nocars" id="${epSlug(e.name)}">
+      <div class="el">
+        <div class="ek"><span>Season 1</span><span class="est">Coming soon</span></div>
+        <h3>${esc(e.name)}</h3>
+        ${info.blurb?`<p>${esc(info.blurb)}</p>`:""}
+        <p class="eps-note">Cars land here once the episode's lineup is locked.</p>
+      </div>
+    </article>`;
     return `<article class="ep" id="${epSlug(name)}">
       <div class="el">
         <div class="ek"><span>Season 1</span>${info.video?"":`<span class="est">Video coming soon</span>`}</div>
-        <h3>${esc(name)}</h3>
+        <h3>${esc(e.name)}</h3>
         ${info.blurb?`<p>${esc(info.blurb)}</p>`:""}
         <div class="eb">
           ${info.video?`<a href="${esc(info.video)}" target="_blank" rel="noopener">Watch the episode</a>`:""}
