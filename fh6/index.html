@@ -67,6 +67,7 @@ section{padding:56px 0 24px;scroll-margin-top:57px}
 .chip{border:1px solid var(--line);background:var(--s1);color:var(--ink2);border-radius:999px;padding:6px 12px;font-family:var(--mono);font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px}
 .chip .sw{width:8px;height:8px;border-radius:2px;background:var(--c)}
 .chip.on{border-color:var(--ink2);color:var(--ink);background:var(--s3)}
+.chip.done.on{border-color:var(--acid);color:var(--acid)}
 select{background:var(--s1);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px}
 .seg{display:inline-flex;background:var(--s1);border:1px solid var(--line);border-radius:8px;padding:3px}
 .seg button{background:none;border:0;color:var(--ink2);font-family:var(--disp);font-size:13px;letter-spacing:.05em;text-transform:uppercase;padding:6px 12px;border-radius:6px;cursor:pointer}
@@ -646,6 +647,7 @@ table.cmp td:first-child,table.cmp th:first-child{position:sticky;left:0;backgro
   <div class="controls">
     <input class="search" id="q" type="search" placeholder="Search make, model, year..." aria-label="Search cars">
     <div class="chips" id="chips"></div>
+    <button type="button" class="chip done" id="doneonly" aria-pressed="false" title="Only cars with all three track times, 0-60, 0-100, top speed and ratings">Fully benchmarked</button>
     <select id="sort" aria-label="Sort cars">
       <option value="sf">Sort: Sunrise Sprint time</option>
       <option value="hok">Sort: Golden Hour fastest lap</option>
@@ -717,6 +719,8 @@ const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const cls = (c,pi) => c ? `<span class="cls" style="--c:${CCOL[c]}"><span class="L">${c}</span>${pi?`<span class="P">${pi}</span>`:""}</span>` : "";
 const pend = () => `<span class="pending">IN THE LAB</span>`;
 
+// Garage totals (every car in FH6). data.js ships only fully benchmarked cars, so counters use these.
+const TOT = window.FH6_TOTAL || {all:RAW.length, cls:RAW.reduce((o,c)=>(c.sc&&(o[c.sc]=(o[c.sc]||0)+1),o),{})};
 const CARS = RAW.map((c,i)=>({...c, id:i, tag:"PL-"+String(i+1).padStart(3,"0"),
   hokS:sec(c.hok), sfS:sec(c.sf), li7S:sec(c.li7),
   gain:(c.lp&&c.sp)? c.lp-c.sp : null, name:`${c.y} ${c.mk} ${c.md}`,
@@ -758,7 +762,9 @@ function radar(c, size=104){
 }
 
 // ===== CARDS =====
-const state = {q:"", cls:new Set(), sort:"yearD", limit:20, f:{mk:"",ty:"",co:"",era:"",ep:""}};
+const state = {q:"", cls:new Set(), sort:"yearD", limit:20, done:false, f:{mk:"",ty:"",co:"",era:"",ep:""}};
+// "Fully benchmarked": every track time plus the core stats
+const isComplete = c => c.sfS!=null && c.hokS!=null && c.li7S!=null && c.z60!=null && c.z100!=null && c.top!=null && !!c.rS;
 const era = c => c.y<1970 ? "Pre-1970" : c.y>=2020 ? "2020s" : Math.floor(c.y/10)*10+"s";
 const fval = (c,k) => k==="era" ? era(c) : (c[k]||"");
 const FLAB = {mk:"All makes",ty:"All car types",co:"All countries",era:"All eras",dt:"All drivetrains",ep:"All episodes"};
@@ -811,13 +817,14 @@ function card(c){
   </button>`;
 }
 function renderCards(){
-  let list = CARS.filter(c=>(state.cls.size===0||state.cls.has(c.sc)) && Object.entries(state.f).every(([k,v])=>!v||fval(c,k)===v) && (!state.q || (c.name+" "+c.ty+" "+c.co).toLowerCase().includes(state.q)));
+  let list = CARS.filter(c=>(!state.done||isComplete(c)) && (state.cls.size===0||state.cls.has(c.sc)) && Object.entries(state.f).every(([k,v])=>!v||fval(c,k)===v) && (!state.q || (c.name+" "+c.ty+" "+c.co).toLowerCase().includes(state.q)));
   list.sort(sortFn(state.sort));
   const shown = list.slice(0, state.limit);
   document.getElementById("grid").innerHTML = (shown.map(card).join("") || `<p style="color:var(--ink3)">No cars match. Try another search.</p>`)
     + (list.length > shown.length ? `<button class="more" id="more">Show more cars <span>(${list.length - shown.length} left)</span></button>` : "");
   document.getElementById("count").textContent = `${list.length} of ${CARS.length} cars`;
 }
+document.getElementById("doneonly").addEventListener("click",e=>{ state.done=!state.done; e.currentTarget.classList.toggle("on",state.done); e.currentTarget.setAttribute("aria-pressed",state.done); state.limit=20; renderCards(); });
 fillFilters();
 document.getElementById("grid").addEventListener("click",e=>{ if(e.target.closest("#more")){ state.limit+=20; renderCards(); return; } const b=e.target.closest(".card"); if(b) openCar(+b.dataset.id); });
 renderCards();
@@ -925,7 +932,7 @@ const STN = {
   li7:{n:"7 Laps in Heaven",when:"Night",tod:"moon",step:3,place:"Legend Island Circuit",tire:"Race slicks",fmt:["laps","7 laps"],res:"7-lap total",ast:[0,0,0]}
 };
 function renderStation(key){
-  const s=STN[lbMode], n=CARS.filter(c=>c[key]!=null).length, all=CARS.length;
+  const s=STN[lbMode], n=CARS.filter(c=>c[key]!=null).length, all=TOT.all;
   const tg=(l,on)=>`<span class="st-chip"><span class="st-tg ${on?"on":"off"}"></span>${l}<b class="${on?"on":"off"}">${on?"ON":"OFF"}</b></span>`;
   const fine=(i,l)=>`<span class="st-fine-c">${ico(i)}${l}</span>`;
   document.getElementById("station").innerHTML = `
@@ -1241,12 +1248,12 @@ const epSlug = n => "episode-" + n.toLowerCase().replace(/[^a-z0-9]+/g,"-").repl
 (function(){
   const done = c => c.sfS!=null && c.hokS!=null && c.li7S!=null;
   const started = c => c.sfS!=null || c.hokS!=null || c.li7S!=null;
-  const all=CARS.length, d=CARS.filter(done).length, st=CARS.filter(started).length;
+  const all=TOT.all, d=CARS.filter(done).length, st=CARS.filter(started).length;
   const pct = n => all ? (n/all*100) : 0;
-  const present2 = CLASSES.filter(k=>CARS.some(c=>c.sc===k));
-  const cells = present2.map(k=>{ const g=CARS.filter(c=>c.sc===k); const gd=g.filter(done).length, gs=g.filter(started).length;
-    return `<div class="cc" style="--c:${CCOL[k]}"><div class="cl"><span>${k}</span><span>${gd}/${g.length}</span></div>
-      <div class="cb2" role="img" aria-label="Class ${k}: ${gd} of ${g.length} fully benchmarked, ${gs} started"><i class="st" style="width:${gs/g.length*100}%"></i><i class="dn" style="width:${gd/g.length*100}%"></i></div></div>`; }).join("");
+  const present2 = CLASSES.filter(k=>TOT.cls[k]);
+  const cells = present2.map(k=>{ const g=CARS.filter(c=>c.sc===k), gn=TOT.cls[k]||g.length; const gd=g.filter(done).length, gs=g.filter(started).length;
+    return `<div class="cc" style="--c:${CCOL[k]}"><div class="cl"><span>${k}</span><span>${gd}/${gn}</span></div>
+      <div class="cb2" role="img" aria-label="Class ${k}: ${gd} of ${gn} fully benchmarked, ${gs} started"><i class="st" style="width:${gs/gn*100}%"></i><i class="dn" style="width:${gd/gn*100}%"></i></div></div>`; }).join("");
   document.getElementById("coll").innerHTML = `<div class="ch"><span>The collection · every car in FH6</span></div><div class="cg" style="--n:${present2.length}">${cells}</div>`;
 })();
 

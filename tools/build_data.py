@@ -10,6 +10,7 @@ Usage:
   python3 tools/build_data.py input.json --inline   -> also prints the inline <script> for the Claude artifact
 
 Never publishes the internal Heaven best lap (column Q).
+Ships only fully benchmarked cars (see complete()), plus garage totals in FH6_TOTAL for the progress counters.
 """
 import json, sys, datetime, pathlib, re
 
@@ -72,6 +73,28 @@ def tires(r):
     ]
     return [t for t in out if t]
 
+def filled(cells):
+    return sum(1 for x in cells if str(x).strip())
+
+def complete(r):
+    """Fully benchmarked, same rule as Queue Calc "Done": all garage stats (stock 20, semi-slick 13 plus semi class,
+    race slick 15) and all three tests. Only these cars ship to the dashboard (decided 2026-12-04)."""
+    return (filled(r[20:40]) == 20 and filled(r[40:53]) == 13 and str(r[13]).strip()
+            and filled(r[68:83]) == 15 and all(str(r[i]).strip() for i in (9, 11, 15)))
+
+def totals(benchmarks):
+    """Garage size for the page's progress counters: every car in FH6, and per stock class."""
+    allc, cls = 0, {}
+    for r in benchmarks:
+        r = list(r) + [""] * 99
+        if not r[1] or not r[2]:
+            continue
+        allc += 1
+        k = str(r[7]).strip()
+        if k:
+            cls[k] = cls.get(k, 0) + 1
+    return {"all": allc, "cls": cls}
+
 def build(benchmarks, tracker):
     episodes = []
     for r in tracker:
@@ -82,6 +105,8 @@ def build(benchmarks, tracker):
     for r in benchmarks:
         r = list(r) + [""] * 99
         if not r[1] or not r[2]:
+            continue
+        if not complete(r):
             continue
         o = {"y": num(r[0]) or r[0], "mk": r[1], "md": r[2]}
         for key, i in (("co", 3), ("ty", 4), ("dt", 5), ("sc", 7), ("body", 8), ("sf", 9),
@@ -116,14 +141,15 @@ def build(benchmarks, tracker):
         cars.append(o)
     return cars
 
-def to_js(cars, updated):
+def to_js(cars, updated, tot):
     lines = ",\n".join(" " + json.dumps(c, ensure_ascii=False, separators=(",", ":")) for c in cars)
-    return f'window.FH6_UPDATED = "{updated}";\nwindow.FH6_RAW = [\n{lines}\n];\n'
+    t = json.dumps(tot, ensure_ascii=False, separators=(",", ":"))
+    return f'window.FH6_UPDATED = "{updated}";\nwindow.FH6_TOTAL = {t};\nwindow.FH6_RAW = [\n{lines}\n];\n'
 
 if __name__ == "__main__":
     src = json.load(open(sys.argv[1], encoding="utf-8"))
     cars = build(src["benchmarks"], src.get("tracker", []))
-    js = to_js(cars, datetime.date.today().isoformat())
+    js = to_js(cars, datetime.date.today().isoformat(), totals(src["benchmarks"]))
     out = pathlib.Path(__file__).resolve().parent.parent / "fh6" / "data.js"
     out.write_text(js, encoding="utf-8")
     print(f"Wrote {out} with {len(cars)} cars")
